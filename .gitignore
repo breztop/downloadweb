@@ -5,6 +5,7 @@ downloadweb*
 !downloadweb.service
 
 # Binaries for programs and plugins
+*.apk
 *.exe
 *.exe~
 *.dll
