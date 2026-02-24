@@ -1,3 +1,5 @@
+download_file/
+
 # Ignore the build output directory
 downloadweb*
 !downloadweb.service
