@@ -1,0 +1,3 @@
+# 此目录存放题目配套图片
+# 格式：PNG / JPG / WebP，建议单张不超过 500KB
+# 文件名须与 questions/*.json 中的 pic 字段对应

@@ -1,0 +1,333 @@
+﻿<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>软件下载中心</title>
+  <meta name="description" content="下载中心 — 支持多平台软件分发" />
+  <meta name="theme-color" content="#070b10" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:        #070b10;
+      --border:    rgba(255,255,255,0.06);
+      --border-hi: rgba(255,255,255,0.12);
+      --text:      #dde8f5;
+      --text-2:    #8294aa;
+      --text-3:    #4e5e70;
+      --accent:    #5b8eff;
+      --green:     #34d399;
+      --amber:     #fbbf24;
+      --radius-lg: 22px;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans SC", sans-serif;
+      min-height: 100vh;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* ── 导航栏 ── */
+    .site-nav {
+      position: fixed; top: 0; left: 0; right: 0; z-index: 10;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 24px; height: 52px;
+      background: rgba(7,11,16,0.85); backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+    }
+    .site-nav-logo {
+      font-size: .9rem; font-weight: 700; color: var(--text); text-decoration: none;
+    }
+    .site-nav-home {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-size: .8rem; color: var(--text-2); text-decoration: none;
+      transition: color .18s;
+    }
+    .site-nav-home:hover { color: var(--text); }
+
+    /* ── 页面主体 ── */
+    .page {
+      position: relative; z-index: 1;
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 96px 24px 80px;
+    }
+
+    /* ── 顶部 header ── */
+    .site-header {
+      margin-bottom: 48px;
+    }
+    .site-eyebrow {
+      font-size: .72rem; font-weight: 700; letter-spacing: .12em;
+      text-transform: uppercase; color: var(--accent);
+      margin-bottom: 12px;
+    }
+    .site-title {
+      font-size: clamp(1.8rem, 4vw, 2.8rem);
+      font-weight: 800; letter-spacing: -.02em; line-height: 1.15;
+      color: var(--text);
+    }
+    .site-desc {
+      margin-top: 12px; font-size: 1rem; color: var(--text-2);
+      max-width: 540px; line-height: 1.6;
+    }
+
+    /* ── 分区标题 ── */
+    .section-label {
+      font-size: .72rem; font-weight: 700; letter-spacing: .1em;
+      text-transform: uppercase; color: var(--text-3);
+      margin-bottom: 20px;
+    }
+
+    /* ── 应用卡片网格 ── */
+    .app-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+      gap: 18px;
+    }
+
+    /* ── 应用卡片 ── */
+    .app-card {
+      background: linear-gradient(160deg, rgba(255,255,255,0.04) 0%, rgba(255,255,255,0.01) 100%);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 28px 28px 24px;
+      text-decoration: none;
+      color: inherit;
+      display: flex;
+      flex-direction: column;
+      transition: border-color .2s, transform .22s cubic-bezier(.16,.9,.3,1), box-shadow .22s;
+      position: relative;
+      overflow: hidden;
+    }
+    .app-card::before {
+      content: '';
+      position: absolute; inset: 0;
+      background: radial-gradient(ellipse 200px 160px at 85% 20%, rgba(91,142,255,0.06), transparent);
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity .2s;
+    }
+    .app-card:hover {
+      border-color: var(--border-hi);
+      transform: translateY(-4px);
+      box-shadow: 0 20px 60px rgba(0,0,0,0.55), 0 0 0 1px rgba(91,142,255,0.08);
+    }
+    .app-card:hover::before { opacity: 1; }
+    .app-card:active { transform: translateY(-1px); }
+
+    /* 卡片头部：logo + 名称 */
+    .card-head {
+      display: flex; align-items: flex-start; gap: 16px;
+      margin-bottom: 16px;
+    }
+    .app-logo {
+      width: 54px; height: 54px; border-radius: 14px; flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 1.7rem;
+      background: linear-gradient(135deg, rgba(91,142,255,0.15), rgba(167,139,250,0.08));
+      border: 1px solid rgba(91,142,255,0.2);
+    }
+    .app-logo-text {
+      font-size: 1.15rem; font-weight: 800; letter-spacing: -.02em;
+      background: linear-gradient(135deg, #5b8eff, #a78bfa);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .app-name-wrap { flex: 1; min-width: 0; padding-top: 4px; }
+    .app-name {
+      font-size: 1.05rem; font-weight: 700; letter-spacing: -.01em;
+      line-height: 1.2;
+    }
+    .app-tagline {
+      font-size: .8rem; color: var(--text-2); margin-top: 4px;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+
+    /* 卡片描述 */
+    .app-desc {
+      font-size: .85rem; color: var(--text-2); line-height: 1.55;
+      flex: 1;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    /* 平台徽章 */
+    .platform-badges {
+      display: flex; flex-wrap: wrap; gap: 6px;
+      margin-top: 18px;
+    }
+    .plat-badge {
+      font-size: .73rem; font-weight: 600; padding: 3px 10px;
+      border-radius: 20px; letter-spacing: .02em;
+    }
+    .plat-android { background: rgba(52,211,153,0.10); color: var(--green);  border: 1px solid rgba(52,211,153,0.22); }
+    .plat-windows { background: rgba(91,142,255,0.10); color: var(--accent); border: 1px solid rgba(91,142,255,0.22); }
+    .plat-macos   { background: rgba(255,255,255,0.06); color: var(--text-2); border: 1px solid var(--border-hi); }
+    .plat-linux   { background: rgba(251,191,36,0.10); color: var(--amber);  border: 1px solid rgba(251,191,36,0.22); }
+    .plat-ios     { background: rgba(255,255,255,0.06); color: var(--text-2); border: 1px solid var(--border-hi); }
+    .plat-default { background: rgba(255,255,255,0.04); color: var(--text-2); border: 1px solid var(--border); }
+
+    /* 进入箭头 */
+    .card-arrow {
+      position: absolute; right: 22px; bottom: 24px;
+      font-size: .9rem; color: var(--text-3);
+      transition: color .2s, transform .2s;
+    }
+    .app-card:hover .card-arrow { color: var(--accent); transform: translateX(3px); }
+
+    /* ── Loading 骨架 ── */
+    @keyframes shimmer {
+      0%   { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+    .skeleton {
+      background: linear-gradient(90deg, rgba(255,255,255,0.04) 25%, rgba(255,255,255,0.08) 50%, rgba(255,255,255,0.04) 75%);
+      background-size: 200% 100%;
+      animation: shimmer 1.4s infinite;
+      border-radius: var(--radius-lg);
+    }
+
+    /* ── 空状态 / 错误 ── */
+    .empty-hint {
+      grid-column: 1/-1;
+      text-align: center; color: var(--text-2);
+      padding: 60px 0; font-size: .9rem;
+    }
+
+    /* ── Footer ── */
+    .site-footer {
+      margin-top: 64px;
+      text-align: center;
+      font-size: .78rem;
+      color: var(--text-3);
+    }
+
+    /* ── 入场动画 ── */
+    @keyframes card-in {
+      from { opacity: 0; transform: translateY(16px); }
+      to   { opacity: 1; transform: none; }
+    }
+    .app-card { animation: card-in .4s cubic-bezier(.16,.9,.3,1) both; }
+    .app-card:nth-child(1) { animation-delay: .04s; }
+    .app-card:nth-child(2) { animation-delay: .10s; }
+    .app-card:nth-child(3) { animation-delay: .16s; }
+    .app-card:nth-child(4) { animation-delay: .22s; }
+    .app-card:nth-child(5) { animation-delay: .28s; }
+    .app-card:nth-child(6) { animation-delay: .34s; }
+
+    @media (max-width: 500px) {
+      .page { padding: 36px 16px 60px; }
+      .app-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+<nav class="site-nav" aria-label="站点导航">
+  <a class="site-nav-logo" href="/">下载中心</a>
+  <a class="site-nav-home" href="https://brez.top" target="_blank" rel="noopener noreferrer">
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+         stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M3 12l9-9 9 9M5 10v10a1 1 0 001 1h4v-5h4v5h4a1 1 0 001-1V10"/>
+    </svg>
+    brez.top
+  </a>
+</nav>
+<div class="page">
+  <header class="site-header">
+    <div class="site-eyebrow">Software Downloads</div>
+    <h1 class="site-title">下载中心</h1>
+    <p class="site-desc">选择需要下载的软件，系统将自动识别您的平台并提供对应安装包</p>
+  </header>
+
+  <div class="section-label">全部应用</div>
+  <div class="app-grid" id="appGrid">
+    <!-- 骨架屏占位 -->
+    <div class="skeleton" style="height:180px"></div>
+    <div class="skeleton" style="height:180px"></div>
+    <div class="skeleton" style="height:180px"></div>
+  </div>
+
+  <footer class="site-footer">
+    © 2026 brez.top &nbsp;·&nbsp; 下载保护系统
+  </footer>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  const PLAT_MAP = {
+    android: { cls: 'plat-android', label: 'Android' },
+    windows: { cls: 'plat-windows', label: 'Windows' },
+    macos:   { cls: 'plat-macos',   label: 'macOS' },
+    linux:   { cls: 'plat-linux',   label: 'Linux' },
+    ios:     { cls: 'plat-ios',     label: 'iOS' },
+  };
+
+  function platBadge(key) {
+    const m = PLAT_MAP[key] || { cls: 'plat-default', label: key };
+    return `<span class="plat-badge ${m.cls}">${m.label}</span>`;
+  }
+
+  function renderCard(app) {
+    const badges = (app.platforms || []).map(platBadge).join('');
+    const logoInner = app.icon
+      ? `<span>${app.icon}</span>`
+      : `<span class="app-logo-text">${(app.abbr || app.name.slice(0, 2)).toUpperCase()}</span>`;
+
+    const card = document.createElement('a');
+    card.className = 'app-card';
+    card.href = `/dl/${encodeURIComponent(app.slug)}`;
+    card.setAttribute('aria-label', `${app.name} — ${app.tagline || app.desc}`);
+    card.innerHTML = `
+      <div class="card-head">
+        <div class="app-logo">${logoInner}</div>
+        <div class="app-name-wrap">
+          <div class="app-name">${escHtml(app.name)}</div>
+          ${app.tagline ? `<div class="app-tagline">${escHtml(app.tagline)}</div>` : ''}
+        </div>
+      </div>
+      ${app.desc ? `<p class="app-desc">${escHtml(app.desc)}</p>` : ''}
+      <div class="platform-badges">${badges}</div>
+      <span class="card-arrow" aria-hidden="true">→</span>
+    `;
+    return card;
+  }
+
+  function escHtml(s) {
+    return String(s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  async function loadApps() {
+    const grid = document.getElementById('appGrid');
+    try {
+      const res = await fetch('/api/apps');
+      if (!res.ok) throw new Error('api error');
+      const data = await res.json();
+      const apps = data.apps || [];
+      grid.innerHTML = '';
+      if (apps.length === 0) {
+        grid.innerHTML = '<div class="empty-hint">暂无可用应用，请稍后再来</div>';
+        return;
+      }
+      apps.forEach(app => grid.appendChild(renderCard(app)));
+    } catch (e) {
+      grid.innerHTML = '<div class="empty-hint">加载失败，请刷新重试</div>';
+    }
+  }
+
+  loadApps();
+})();
+</script>
+</body>
+</html>

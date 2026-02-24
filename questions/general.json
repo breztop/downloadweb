@@ -1,0 +1,58 @@
+[
+  {
+    "id": "q101",
+    "category": "common_sense",
+    "specific": "",
+    "specific_type": "",
+    "pic": "",
+    "pic_alt": "",
+    "question": "一年有多少个月（___）？",
+    "placeholder": "填写阿拉伯数字",
+    "answers": ["12", "十二"],
+    "case_sensitive": false,
+    "trim_space": true,
+    "hint": ""
+  },
+  {
+    "id": "q102",
+    "category": "common_sense",
+    "specific": "",
+    "specific_type": "",
+    "pic": "",
+    "pic_alt": "",
+    "question": "请写出字母表中 'A' 后面的第二个字母（___）",
+    "placeholder": "大写字母",
+    "answers": ["C", "c"],
+    "case_sensitive": false,
+    "trim_space": true,
+    "hint": "A → B → ?"
+  },
+  {
+    "id": "q103",
+    "category": "logic",
+    "specific": "",
+    "specific_type": "",
+    "pic": "",
+    "pic_alt": "",
+    "question": "斐波那契数列前几项为 1, 1, 2, 3, 5, ___，请填写下一项",
+    "placeholder": "填写阿拉伯数字",
+    "answers": ["8", "八"],
+    "case_sensitive": false,
+    "trim_space": true,
+    "hint": "每一项等于前两项之和"
+  },
+  {
+    "id": "q104",
+    "category": "logic",
+    "specific": "",
+    "specific_type": "",
+    "pic": "",
+    "pic_alt": "",
+    "question": "二进制数 1010 对应的十进制数是（___）？",
+    "placeholder": "填写十进制整数",
+    "answers": ["10", "十"],
+    "case_sensitive": false,
+    "trim_space": true,
+    "hint": "从右向左按位计算 2^n"
+  }
+]

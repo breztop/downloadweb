@@ -1,0 +1,72 @@
+[
+  {
+    "id": "q001",
+    "category": "math",
+    "specific": "\\lim_{x \\to 0^{+}} x^x",
+    "specific_type": "latex",
+    "pic": "",
+    "pic_alt": "",
+    "question": "请计算上方极限的值（填整数）",
+    "placeholder": "例：1",
+    "answers": ["1", "１"],
+    "case_sensitive": false,
+    "trim_space": true,
+    "hint": "结果为正整数"
+  },
+  {
+    "id": "q002",
+    "category": "math",
+    "specific": "\\int_{0}^{1} x^2 \\, dx",
+    "specific_type": "latex",
+    "pic": "",
+    "pic_alt": "",
+    "question": "请计算上方定积分的值（用分数表示）",
+    "placeholder": "例：1/3",
+    "answers": ["1/3", "0.333", "0.3333"],
+    "case_sensitive": false,
+    "trim_space": true,
+    "hint": "结果为分数"
+  },
+  {
+    "id": "q003",
+    "category": "common_sense",
+    "specific": "",
+    "specific_type": "",
+    "pic": "",
+    "pic_alt": "",
+    "question": "写出第一个自然数（___）",
+    "placeholder": "0 或 1 均可",
+    "answers": ["0", "1", "零", "一"],
+    "case_sensitive": false,
+    "trim_space": true,
+    "hint": ""
+  },
+  {
+    "id": "q004",
+    "category": "logic",
+    "specific": "",
+    "specific_type": "",
+    "pic": "",
+    "pic_alt": "",
+    "question": "一个正六边形有几条对称轴（___）？",
+    "placeholder": "填写阿拉伯数字",
+    "answers": ["6", "六"],
+    "case_sensitive": false,
+    "trim_space": true,
+    "hint": "包含过顶点和过边中点的对称轴"
+  },
+  {
+    "id": "q005",
+    "category": "math",
+    "specific": "e^{i\\pi} + 1 = \\ ?",
+    "specific_type": "latex",
+    "pic": "",
+    "pic_alt": "",
+    "question": "上方欧拉公式等号右边的值是（___）？",
+    "placeholder": "填整数",
+    "answers": ["0", "零"],
+    "case_sensitive": false,
+    "trim_space": true,
+    "hint": "结果是一个整数"
+  }
+]

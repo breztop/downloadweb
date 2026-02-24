@@ -1,0 +1,11 @@
+example.com {
+    # 题目图片允许缓存
+    @pics path /question_pic/*
+    header @pics Cache-Control "public, max-age=86400"
+
+    reverse_proxy localhost:8080 {
+        header_up X-Real-IP {remote_host}
+        # 不转发原始 X-Forwarded-For，防止伪造
+        header_up -X-Forwarded-For
+    }
+}

@@ -1,0 +1,62 @@
+{
+  "server": {
+    "port": 8080,
+    "trusted_proxy_header": "X-Real-IP"
+  },
+  "question": {
+    "timeout_seconds": 60,
+    "question_dir": "./questions"
+  },
+  "download_token": {
+    "expires_seconds": 1000
+  },
+  "rate_limit": {
+    "question_requests": {
+      "max": 30,
+      "window_seconds": 3600
+    },
+    "download_requests": {
+      "max": 10,
+      "window_seconds": 3600
+    },
+    "wrong_answer": {
+      "max": 5,
+      "window_seconds": 600
+    }
+  },
+  "files_dir": "./download_file",
+  "pic_dir": "./questions/question_pic",
+  "front_dir": "./front",
+  "admin_token": "your-strong-admin-reload-token",
+  "hmac_secret": "change-this-to-a-random-64-char-secret-before-deploying!!",
+  "apps": [
+    {
+      "slug": "cardchessd",
+      "name": "CardChessD",
+      "abbr": "CC",
+      "icon": "🃏",
+      "tagline": "策略卡牌游戏 · 本地客户端",
+      "desc": "CardChessD 客户端下载，支持 Android 与 Windows 平台，自动识别系统推荐安装包。",
+      "platforms": {
+        "android": {
+          "label": "Android",
+          "cls":   "android",
+          "icon":  "🤖",
+          "file":  "cardchessd-1.0.0.apk",
+          "ext":   "APK",
+          "size":  "",
+          "version": "1.0.0"
+        },
+        "windows": {
+          "label": "Windows",
+          "cls":   "windows",
+          "icon":  "🪟",
+          "file":  "cardchessd-1.0.0-setup.exe",
+          "ext":   "EXE",
+          "size":  "",
+          "version": "1.0.0"
+        }
+      }
+    }
+  ]
+}
