@@ -4,9 +4,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strings"
 )
 
-// Config 全局配置结构
+const defaultHMACPlaceholder = "change-this-to-a-random-64-char-secret-before-deploying!!"
+
 type Config struct {
 	Server        ServerConfig        `json:"server"`
 	Question      QuestionConfig      `json:"question"`
@@ -45,7 +47,6 @@ type RLRule struct {
 	WindowSeconds int `json:"window_seconds"`
 }
 
-// DefaultConfig 返回默认配置
 func DefaultConfig() Config {
 	return Config{
 		Server: ServerConfig{
@@ -64,14 +65,13 @@ func DefaultConfig() Config {
 			DownloadRequests: RLRule{Max: 10, WindowSeconds: 3600},
 			WrongAnswer:      RLRule{Max: 5, WindowSeconds: 600},
 		},
-		FilesDir:   "./front/download_file",
+		FilesDir:   "./download_file",
 		PicDir:     "./questions/question_pic",
 		FrontDir:   "./front",
-		HMACSecret: "please-change-to-a-random-strong-secret-key",
+		HMACSecret: defaultHMACPlaceholder,
 	}
 }
 
-// LoadConfig 从文件加载配置，不存在时使用默认值
 func LoadConfig(path string) (Config, error) {
 	cfg := DefaultConfig()
 	data, err := os.ReadFile(path)
@@ -84,8 +84,10 @@ func LoadConfig(path string) (Config, error) {
 	if err := json.Unmarshal(data, &cfg); err != nil {
 		return cfg, fmt.Errorf("parse config: %w", err)
 	}
-	if cfg.HMACSecret == "" || cfg.HMACSecret == "请替换为随机强密钥" {
-		return cfg, fmt.Errorf("hmac_secret must be set to a strong random key")
+
+	secret := strings.TrimSpace(cfg.HMACSecret)
+	if secret == "" || secret == defaultHMACPlaceholder || len(secret) < 32 {
+		return cfg, fmt.Errorf("hmac_secret must be set to a strong random key with at least 32 characters")
 	}
 	return cfg, nil
 }

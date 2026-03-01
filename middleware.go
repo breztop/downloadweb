@@ -9,12 +9,11 @@ import (
 	"github.com/rs/zerolog"
 )
 
-// ClientIPKey gin context key
 const ClientIPKey = "client_ip"
 
-// RealIPMiddleware 从可信代理头部提取真实客户端 IP
-func RealIPMiddleware(header string) gin.HandlerFunc {
+func (a *App) realIPMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
+		header := a.Config().Server.TrustedProxyHeader
 		ip := c.GetHeader(header)
 		if ip == "" {
 			ip = c.RemoteIP()
@@ -24,41 +23,42 @@ func RealIPMiddleware(header string) gin.HandlerFunc {
 	}
 }
 
-// StructuredLogger 结构化 JSON 日志中间件
-func StructuredLogger() gin.HandlerFunc {
+func (a *App) structuredLogger() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		start := time.Now()
 		c.Next()
-		duration := time.Since(start)
 
-		var event *zerolog.Event
 		status := c.Writer.Status()
-		if status >= 500 {
-			event = appLogger.Error()
-		} else if status >= 400 {
-			event = appLogger.Warn()
-		} else {
-			event = appLogger.Info()
+		duration := time.Since(start)
+		var event *zerolog.Event
+		switch {
+		case status >= 500:
+			event = a.logger.Error()
+		case status >= 400:
+			event = a.logger.Warn()
+		default:
+			event = a.logger.Info()
 		}
+
 		event.
 			Str("event", "http_request").
 			Str("method", c.Request.Method).
 			Str("path", c.Request.URL.Path).
 			Int("status", status).
-			Dur("duration_ms", duration).
+			Dur("duration", duration).
 			Str("ip", c.GetString(ClientIPKey)).
 			Msg("")
 	}
 }
 
-// QuestionRateLimitMiddleware 对 GET /api/question 的限速
-func QuestionRateLimitMiddleware(limiter *SlidingWindowLimiter) gin.HandlerFunc {
+func (a *App) questionRateLimitMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
+		limiter := a.runtimeSnapshot().questionLimiter
 		ip := c.GetString(ClientIPKey)
 		allowed, remaining, resetAt := limiter.Allow(ip)
 		if !allowed {
 			retryAfter := limiter.RetryAfter(ip)
-			appLogger.Warn().
+			a.logger.Warn().
 				Str("event", "rate_limit_hit").
 				Str("ip", ip).
 				Str("path", c.Request.URL.Path).
@@ -69,11 +69,12 @@ func QuestionRateLimitMiddleware(limiter *SlidingWindowLimiter) gin.HandlerFunc 
 			c.Header("X-RateLimit-Reset", strconv.FormatInt(resetAt.Unix(), 10))
 			c.AbortWithStatusJSON(http.StatusTooManyRequests, gin.H{
 				"error":       "rate_limit_exceeded",
-				"message":     "请求过于频繁",
+				"message":     "too many requests",
 				"retry_after": retryAfter,
 			})
 			return
 		}
+
 		c.Header("X-RateLimit-Limit", strconv.Itoa(limiter.max))
 		c.Header("X-RateLimit-Remaining", strconv.Itoa(remaining))
 		c.Header("X-RateLimit-Reset", strconv.FormatInt(resetAt.Unix(), 10))
@@ -81,14 +82,14 @@ func QuestionRateLimitMiddleware(limiter *SlidingWindowLimiter) gin.HandlerFunc 
 	}
 }
 
-// DownloadRateLimitMiddleware 对 GET /download/:filename 的限速
-func DownloadRateLimitMiddleware(limiter *SlidingWindowLimiter) gin.HandlerFunc {
+func (a *App) downloadRateLimitMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
+		limiter := a.runtimeSnapshot().downloadLimiter
 		ip := c.GetString(ClientIPKey)
 		allowed, _, resetAt := limiter.Allow(ip)
 		if !allowed {
 			retryAfter := limiter.RetryAfter(ip)
-			appLogger.Warn().
+			a.logger.Warn().
 				Str("event", "rate_limit_hit").
 				Str("ip", ip).
 				Str("path", c.Request.URL.Path).
@@ -99,7 +100,7 @@ func DownloadRateLimitMiddleware(limiter *SlidingWindowLimiter) gin.HandlerFunc 
 			c.Header("X-RateLimit-Reset", strconv.FormatInt(resetAt.Unix(), 10))
 			c.AbortWithStatusJSON(http.StatusTooManyRequests, gin.H{
 				"error":       "rate_limit_exceeded",
-				"message":     "下载过于频繁，请稍后再试",
+				"message":     "download rate limited",
 				"retry_after": retryAfter,
 			})
 			return

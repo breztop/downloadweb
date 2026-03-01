@@ -6,25 +6,22 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
 )
 
-// ─────────────────────────────────────────────
-// question_token（无状态 HMAC-SHA256 JWT）
-// ─────────────────────────────────────────────
-
-// QuestionClaims JWT 载荷
 type QuestionClaims struct {
 	QuestionID     string   `json:"qid"`
-	AnswerHashList []string `json:"ahs"` // SHA-256 of normalized answers
+	AnswerHashList []string `json:"ahs"`
 	ClientIP       string   `json:"cip"`
+	CaseSensitive  bool     `json:"cs"`
+	TrimSpace      bool     `json:"ts"`
 	jwt.RegisteredClaims
 }
 
-// normalizeAnswer 统一化答案（用于哈希比对）
 func normalizeAnswer(answer string, caseSensitive, trimSpace bool) string {
 	if trimSpace {
 		answer = strings.TrimSpace(answer)
@@ -35,15 +32,13 @@ func normalizeAnswer(answer string, caseSensitive, trimSpace bool) string {
 	return answer
 }
 
-// hashAnswer 对统一化后的答案取 SHA-256
 func hashAnswer(normalized string) string {
 	h := sha256.Sum256([]byte(normalized))
 	return fmt.Sprintf("%x", h)
 }
 
-// IssueQuestionToken 签发题目 JWT
 func IssueQuestionToken(q *Question, clientIP string, timeoutSec int, secret string) (string, error) {
-	var hashes []string
+	hashes := make([]string, 0, len(q.Answers))
 	for _, ans := range q.Answers {
 		norm := normalizeAnswer(ans, q.CaseSensitive, q.TrimSpace)
 		hashes = append(hashes, hashAnswer(norm))
@@ -54,17 +49,18 @@ func IssueQuestionToken(q *Question, clientIP string, timeoutSec int, secret str
 		QuestionID:     q.ID,
 		AnswerHashList: hashes,
 		ClientIP:       clientIP,
+		CaseSensitive:  q.CaseSensitive,
+		TrimSpace:      q.TrimSpace,
 		RegisteredClaims: jwt.RegisteredClaims{
 			IssuedAt:  jwt.NewNumericDate(now),
 			ExpiresAt: jwt.NewNumericDate(now.Add(time.Duration(timeoutSec) * time.Second)),
 		},
 	}
+
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
 	return token.SignedString([]byte(secret))
 }
 
-// VerifyQuestionToken 验证题目 JWT 并检查答案
-// 返回: questionID, error
 func VerifyQuestionToken(tokenStr, answer, clientIP, secret string) (string, error) {
 	token, err := jwt.ParseWithClaims(tokenStr, &QuestionClaims{}, func(t *jwt.Token) (any, error) {
 		if _, ok := t.Method.(*jwt.SigningMethodHMAC); !ok {
@@ -83,26 +79,11 @@ func VerifyQuestionToken(tokenStr, answer, clientIP, secret string) (string, err
 	if !ok || !token.Valid {
 		return "", fmt.Errorf("invalid claims")
 	}
-
-	// IP 一致性校验
 	if claims.ClientIP != clientIP {
 		return "", fmt.Errorf("ip mismatch")
 	}
 
-	// 获取对应题目以取得大小写/空格配置
-	q, found := globalQuestionBank.GetByID(claims.QuestionID)
-	var caseSensitive, trimSpace bool
-	if found {
-		caseSensitive = q.CaseSensitive
-		trimSpace = q.TrimSpace
-	} else {
-		// 题目不存在时按宽松模式处理
-		trimSpace = true
-	}
-
-	// 比对答案哈希
-	norm := normalizeAnswer(answer, caseSensitive, trimSpace)
-	inputHash := hashAnswer(norm)
+	inputHash := hashAnswer(normalizeAnswer(answer, claims.CaseSensitive, claims.TrimSpace))
 	for _, h := range claims.AnswerHashList {
 		if h == inputHash {
 			return claims.QuestionID, nil
@@ -111,13 +92,8 @@ func VerifyQuestionToken(tokenStr, answer, clientIP, secret string) (string, err
 	return claims.QuestionID, errWrongAnswer
 }
 
-// 自定义错误变量
 var errTokenExpired = fmt.Errorf("token_expired")
 var errWrongAnswer = fmt.Errorf("wrong_answer")
-
-// ─────────────────────────────────────────────
-// download_token（一次性 UUID，Server-Side 存储）
-// ─────────────────────────────────────────────
 
 type downloadTokenEntry struct {
 	Filename  string
@@ -126,19 +102,30 @@ type downloadTokenEntry struct {
 	Used      bool
 }
 
-// DownloadTokenStore 下载令牌存储（sync.Map）
 type DownloadTokenStore struct {
 	m          sync.Map
 	expiresSec int
+	stopCh     chan struct{}
+	stopOnce   sync.Once
+	closed     atomic.Bool
 }
 
 func NewDownloadTokenStore(expiresSec int) *DownloadTokenStore {
-	s := &DownloadTokenStore{expiresSec: expiresSec}
+	s := &DownloadTokenStore{
+		expiresSec: expiresSec,
+		stopCh:     make(chan struct{}),
+	}
 	go s.gcLoop()
 	return s
 }
 
-// Issue 签发下载令牌，返回 token 字符串
+func (s *DownloadTokenStore) Close() {
+	s.stopOnce.Do(func() {
+		close(s.stopCh)
+		s.closed.Store(true)
+	})
+}
+
 func (s *DownloadTokenStore) Issue(filename, clientIP string) string {
 	tok := uuid.NewString()
 	s.m.Store(tok, &downloadTokenEntry{
@@ -149,8 +136,6 @@ func (s *DownloadTokenStore) Issue(filename, clientIP string) string {
 	return tok
 }
 
-// Consume 验证并消费令牌，只能使用一次
-// 返回文件名或错误
 func (s *DownloadTokenStore) Consume(tok, clientIP string) (string, error) {
 	val, ok := s.m.Load(tok)
 	if !ok {
@@ -170,17 +155,23 @@ func (s *DownloadTokenStore) Consume(tok, clientIP string) (string, error) {
 	return entry.Filename, nil
 }
 
-// gcLoop 每 5 分钟清理过期条目
 func (s *DownloadTokenStore) gcLoop() {
 	ticker := time.NewTicker(5 * time.Minute)
-	for range ticker.C {
-		now := time.Now()
-		s.m.Range(func(k, v any) bool {
-			e := v.(*downloadTokenEntry)
-			if now.After(e.ExpiresAt) {
-				s.m.Delete(k)
-			}
-			return true
-		})
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ticker.C:
+			now := time.Now()
+			s.m.Range(func(k, v any) bool {
+				e := v.(*downloadTokenEntry)
+				if now.After(e.ExpiresAt) {
+					s.m.Delete(k)
+				}
+				return true
+			})
+		case <-s.stopCh:
+			return
+		}
 	}
 }

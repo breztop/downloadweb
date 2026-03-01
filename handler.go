@@ -12,129 +12,116 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// ─────────────────────────────────────────────
-// GET /api/apps  — 应用列表
-// ─────────────────────────────────────────────
-
-func handleGetApps(c *gin.Context) {
-	cfg := getCfg()
+func (a *App) handleGetApps(c *gin.Context) {
+	cfg := a.Config()
 	items := make([]AppListItem, 0, len(cfg.Apps))
-	for _, a := range cfg.Apps {
-		keys := make([]string, 0, len(a.Platforms))
-		for k := range a.Platforms {
+	for _, appCfg := range cfg.Apps {
+		keys := make([]string, 0, len(appCfg.Platforms))
+		for k := range appCfg.Platforms {
 			keys = append(keys, k)
 		}
 		items = append(items, AppListItem{
-			Slug:      a.Slug,
-			Name:      a.Name,
-			Abbr:      a.Abbr,
-			Icon:      a.Icon,
-			Tagline:   a.Tagline,
-			Desc:      a.Desc,
+			Slug:      appCfg.Slug,
+			Name:      appCfg.Name,
+			Abbr:      appCfg.Abbr,
+			Icon:      appCfg.Icon,
+			Tagline:   appCfg.Tagline,
+			Desc:      appCfg.Desc,
 			Platforms: keys,
 		})
 	}
 	c.JSON(http.StatusOK, gin.H{"apps": items})
 }
 
-// ─────────────────────────────────────────────
-// GET /api/apps/:slug  — 单个应用详情（含 platforms）
-// ─────────────────────────────────────────────
-
-func handleGetApp(c *gin.Context) {
-	cfg := getCfg()
+func (a *App) handleGetApp(c *gin.Context) {
+	cfg := a.Config()
 	slug := c.Param("slug")
-	for _, a := range cfg.Apps {
-		if a.Slug == slug {
-			// platforms 中附加实时文件大小
-			enriched := make(map[string]gin.H, len(a.Platforms))
-			for k, p := range a.Platforms {
-				sizeHuman := p.Size
-				available := false
-				if p.File != "" {
-					if info, err := os.Stat(filepath.Join(cfg.FilesDir, p.File)); err == nil {
-						available = true
-						if sizeHuman == "" {
-							sizeHuman = humanSize(info.Size())
-						}
+	for _, appCfg := range cfg.Apps {
+		if appCfg.Slug != slug {
+			continue
+		}
+
+		enriched := make(map[string]gin.H, len(appCfg.Platforms))
+		for key, p := range appCfg.Platforms {
+			sizeHuman := p.Size
+			available := false
+			if p.File != "" {
+				if info, err := os.Stat(filepath.Join(cfg.FilesDir, p.File)); err == nil {
+					available = true
+					if sizeHuman == "" {
+						sizeHuman = humanSize(info.Size())
 					}
 				}
-				enriched[k] = gin.H{
-					"label":     p.Label,
-					"cls":       p.Cls,
-					"icon":      p.Icon,
-					"file":      p.File,
-					"ext":       p.Ext,
-					"size":      sizeHuman,
-					"version":   p.Version,
-					"available": available,
-				}
 			}
-			c.JSON(http.StatusOK, gin.H{
-				"slug":      a.Slug,
-				"name":      a.Name,
-				"abbr":      a.Abbr,
-				"icon":      a.Icon,
-				"tagline":   a.Tagline,
-				"desc":      a.Desc,
-				"platforms": enriched,
-			})
-			return
+			enriched[key] = gin.H{
+				"label":     p.Label,
+				"cls":       p.Cls,
+				"icon":      p.Icon,
+				"file":      p.File,
+				"ext":       p.Ext,
+				"size":      sizeHuman,
+				"version":   p.Version,
+				"available": available,
+			}
 		}
+
+		c.JSON(http.StatusOK, gin.H{
+			"slug":      appCfg.Slug,
+			"name":      appCfg.Name,
+			"abbr":      appCfg.Abbr,
+			"icon":      appCfg.Icon,
+			"tagline":   appCfg.Tagline,
+			"desc":      appCfg.Desc,
+			"platforms": enriched,
+		})
+		return
 	}
-	c.JSON(http.StatusNotFound, gin.H{"error": "app_not_found", "message": "应用不存在"})
+	c.JSON(http.StatusNotFound, gin.H{"error": "app_not_found", "message": "app not found"})
 }
 
-// ─────────────────────────────────────────────
-// GET /api/question
-// ─────────────────────────────────────────────
-
-func handleGetQuestion(c *gin.Context) {
-	q := globalQuestionBank.Random()
-	if q == nil {
+func (a *App) handleGetQuestion(c *gin.Context) {
+	runtime := a.runtimeSnapshot()
+	question := runtime.questionBank.Random()
+	if question == nil {
 		c.JSON(http.StatusServiceUnavailable, gin.H{
 			"error":   "no_questions",
-			"message": "题库暂不可用",
+			"message": "question bank unavailable",
 		})
 		return
 	}
 
+	cfg := a.Config()
 	ip := c.GetString(ClientIPKey)
-	cfg := getCfg()
-	tokenStr, err := IssueQuestionToken(q, ip, cfg.Question.TimeoutSeconds, cfg.HMACSecret)
+	questionToken, err := IssueQuestionToken(question, ip, cfg.Question.TimeoutSeconds, cfg.HMACSecret)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal_error"})
 		return
 	}
 
 	picURL := ""
-	if q.Pic != "" {
-		picURL = "/question_pic/" + filepath.Base(q.Pic)
+	if question.Pic != "" {
+		picURL = "/question_pic/" + filepath.Base(question.Pic)
 	}
 
-	appLogger.Info().
+	a.logger.Info().
 		Str("event", "question_issued").
 		Str("ip", ip).
-		Str("question_id", q.ID).
-		Bool("has_pic", q.Pic != "").
-		Bool("has_formula", q.SpecificType == "latex").
+		Str("question_id", question.ID).
+		Bool("has_pic", question.Pic != "").
+		Bool("has_formula", question.SpecificType == "latex").
 		Msg("")
 
 	c.JSON(http.StatusOK, gin.H{
-		"question_token": tokenStr,
-		"specific":       q.Specific,
-		"specific_type":  q.SpecificType,
+		"question_token": questionToken,
+		"specific":       question.Specific,
+		"specific_type":  question.SpecificType,
 		"pic_url":        picURL,
-		"question":       q.Question,
-		"placeholder":    q.Placeholder,
-		"hint":           q.Hint,
+		"question":       question.Question,
+		"placeholder":    question.Placeholder,
+		"hint":           question.Hint,
 		"expires_in":     cfg.Question.TimeoutSeconds,
 	})
 }
-
-// ─────────────────────────────────────────────
-// POST /api/verify
-// ─────────────────────────────────────────────
 
 type VerifyRequest struct {
 	QuestionToken string `json:"question_token" binding:"required"`
@@ -142,105 +129,81 @@ type VerifyRequest struct {
 	Filename      string `json:"filename"       binding:"required"`
 }
 
-func handleVerify(c *gin.Context) {
-	cfg := getCfg()
+func (a *App) handleVerify(c *gin.Context) {
+	cfg := a.Config()
+	runtime := a.runtimeSnapshot()
+
 	var req VerifyRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		appLogger.Warn().
+		a.logger.Warn().
 			Str("event", "verify_failed").
 			Str("reason", "invalid_request").
 			Str("detail", err.Error()).
 			Msg("")
-		c.JSON(http.StatusBadRequest, gin.H{
-			"error":   "invalid_request",
-			"message": "请求参数不合法",
-		})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_request", "message": "invalid request body"})
 		return
 	}
 
 	ip := c.GetString(ClientIPKey)
-
-	// 校验文件名安全性
 	if err := validateFilename(req.Filename, cfg.FilesDir); err != nil {
-		appLogger.Warn().
+		a.logger.Warn().
 			Str("event", "verify_failed").
 			Str("reason", "invalid_filename").
 			Str("filename", req.Filename).
 			Str("detail", err.Error()).
 			Msg("")
-		c.JSON(http.StatusNotFound, gin.H{
-			"error":   "file_not_found",
-			"message": "指定文件不存在或暂不可用",
-		})
+		c.JSON(http.StatusNotFound, gin.H{"error": "file_not_found", "message": "file not available"})
 		return
 	}
 
-	// 文件实际存在性检查（在 token 验证之前，避免浪费答题令牌）
-	filePath := filepath.Join(cfg.FilesDir, req.Filename)
-	if _, err := os.Stat(filePath); os.IsNotExist(err) {
-		appLogger.Warn().
+	if _, err := os.Stat(filepath.Join(cfg.FilesDir, req.Filename)); os.IsNotExist(err) {
+		a.logger.Warn().
 			Str("event", "verify_failed").
 			Str("reason", "file_missing").
 			Str("filename", req.Filename).
 			Msg("")
-		c.JSON(http.StatusNotFound, gin.H{
-			"error":   "file_not_found",
-			"message": "文件暂不可用，请联系管理员",
-		})
+		c.JSON(http.StatusNotFound, gin.H{"error": "file_not_found", "message": "file not available"})
 		return
 	}
 
-	// 先检查错误答题限速（只查不计数）
-	if exceeded, _ := globalWrongAnswerLimiter.Peek(ip); exceeded {
-		retryAfter := globalWrongAnswerLimiter.RetryAfter(ip)
+	if exceeded, _ := runtime.wrongAnswerLimiter.Peek(ip); exceeded {
+		retryAfter := runtime.wrongAnswerLimiter.RetryAfter(ip)
 		c.JSON(http.StatusTooManyRequests, gin.H{
 			"error":       "rate_limit_exceeded",
-			"message":     fmt.Sprintf("答题错误过多，请 %d 分钟后再试", retryAfter/60+1),
+			"message":     fmt.Sprintf("too many wrong answers, retry after %d minutes", retryAfter/60+1),
 			"retry_after": retryAfter,
 		})
 		return
 	}
 
 	questionID, err := VerifyQuestionToken(req.QuestionToken, req.Answer, ip, cfg.HMACSecret)
-
 	if err != nil {
 		reason := "wrong_answer"
-		msg := "答案错误，请重试"
-		statusCode := http.StatusBadRequest
-
+		msg := "wrong answer"
 		if err == errTokenExpired {
 			reason = "token_expired"
-			msg = "答题超时（10秒），请重新获取题目"
+			msg = "question token expired"
 		} else if err == errWrongAnswer {
-			// 记录错误答题次数（限速）
-			globalWrongAnswerLimiter.Inc(ip)
+			runtime.wrongAnswerLimiter.Inc(ip)
 		} else {
-			// IP 不匹配 / JWT 解析失败等其他错误
 			reason = "invalid_token"
-			msg = "令牌无效，请重新获取题目"
+			msg = "invalid question token"
 		}
 
-		appLogger.Warn().
+		a.logger.Warn().
 			Str("event", "verify_failed").
 			Str("ip", ip).
-			Str("reason", reason).
 			Str("question_id", questionID).
+			Str("reason", reason).
 			Str("detail", err.Error()).
 			Msg("")
 
-		c.JSON(statusCode, gin.H{
-			"error":   reason,
-			"message": msg,
-		})
+		c.JSON(http.StatusBadRequest, gin.H{"error": reason, "message": msg})
 		return
 	}
 
-	// 文件已在前面校验，此处无需重复检查
-
-	// 签发下载令牌
-	dlToken := globalDownloadStore.Issue(req.Filename, ip)
-
-	appLogger.Info().
+	downloadToken := runtime.downloadStore.Issue(req.Filename, ip)
+	a.logger.Info().
 		Str("event", "verify_success").
 		Str("ip", ip).
 		Str("question_id", questionID).
@@ -248,14 +211,10 @@ func handleVerify(c *gin.Context) {
 		Msg("")
 
 	c.JSON(http.StatusOK, gin.H{
-		"download_token": dlToken,
+		"download_token": downloadToken,
 		"expires_in":     cfg.DownloadToken.ExpiresSeconds,
 	})
 }
-
-// ─────────────────────────────────────────────
-// GET /api/files
-// ─────────────────────────────────────────────
 
 type FileInfo struct {
 	Name       string    `json:"name"`
@@ -264,15 +223,15 @@ type FileInfo struct {
 	ModifiedAt time.Time `json:"modified_at"`
 }
 
-func handleListFiles(c *gin.Context) {
-	cfg := getCfg()
+func (a *App) handleListFiles(c *gin.Context) {
+	cfg := a.Config()
 	entries, err := os.ReadDir(cfg.FilesDir)
 	if err != nil {
 		c.JSON(http.StatusOK, gin.H{"files": []FileInfo{}})
 		return
 	}
 
-	var files []FileInfo
+	files := make([]FileInfo, 0, len(entries))
 	for _, e := range entries {
 		if e.IsDir() {
 			continue
@@ -288,66 +247,40 @@ func handleListFiles(c *gin.Context) {
 			ModifiedAt: info.ModTime().UTC(),
 		})
 	}
-	if files == nil {
-		files = []FileInfo{}
-	}
 	c.JSON(http.StatusOK, gin.H{"files": files})
 }
 
-// ─────────────────────────────────────────────
-// GET /download/:filename?token=xxx
-// ─────────────────────────────────────────────
+func (a *App) handleDownload(c *gin.Context) {
+	cfg := a.Config()
+	runtime := a.runtimeSnapshot()
 
-func handleDownload(c *gin.Context) {
-	cfg := getCfg()
-	// *filepath 参数带前导斜杠，去掉它
 	filename := strings.TrimPrefix(c.Param("filepath"), "/")
 	token := c.Query("token")
 	ip := c.GetString(ClientIPKey)
 
 	if token == "" {
-		c.JSON(http.StatusUnauthorized, gin.H{
-			"error":   "missing_token",
-			"message": "缺少下载令牌",
-		})
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "missing_token", "message": "missing download token"})
 		return
 	}
 
-	// 消费 token
-	expectedFile, err := globalDownloadStore.Consume(token, ip)
+	expectedFile, err := runtime.downloadStore.Consume(token, ip)
 	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{
-			"error":   "invalid_token",
-			"message": "下载令牌无效或已过期",
-		})
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid_token", "message": "invalid or expired token"})
 		return
 	}
-
-	// 文件名必须与 token 绑定的一致
 	if expectedFile != filename {
-		c.JSON(http.StatusForbidden, gin.H{
-			"error":   "filename_mismatch",
-			"message": "文件名与令牌不匹配",
-		})
+		c.JSON(http.StatusForbidden, gin.H{"error": "filename_mismatch", "message": "filename mismatch"})
 		return
 	}
-
-	// 路径安全校验
 	if err := validateFilename(filename, cfg.FilesDir); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{
-			"error":   "invalid_filename",
-			"message": "文件名不合法",
-		})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_filename", "message": "invalid filename"})
 		return
 	}
 
 	filePath := filepath.Join(cfg.FilesDir, filename)
 	f, err := os.Open(filePath)
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{
-			"error":   "file_not_found",
-			"message": "文件不存在",
-		})
+		c.JSON(http.StatusNotFound, gin.H{"error": "file_not_found", "message": "file not found"})
 		return
 	}
 	defer f.Close()
@@ -358,7 +291,7 @@ func handleDownload(c *gin.Context) {
 		return
 	}
 
-	appLogger.Info().
+	a.logger.Info().
 		Str("event", "download_start").
 		Str("ip", ip).
 		Str("filename", filename).
@@ -370,57 +303,66 @@ func handleDownload(c *gin.Context) {
 	c.Header("Content-Length", fmt.Sprintf("%d", info.Size()))
 	c.Header("X-Content-Type-Options", "nosniff")
 	c.Status(http.StatusOK)
-	io.Copy(c.Writer, f)
+	_, _ = io.Copy(c.Writer, f)
 }
 
-// ─────────────────────────────────────────────
-// GET /question_pic/:filename
-// ─────────────────────────────────────────────
-
-func handleQuestionPic(c *gin.Context) {
-	cfg := getCfg()
+func (a *App) handleQuestionPic(c *gin.Context) {
+	cfg := a.Config()
 	filename := c.Param("filename")
 	if err := validateFilename(filename, cfg.PicDir); err != nil {
 		c.JSON(http.StatusForbidden, gin.H{"error": "forbidden"})
 		return
 	}
-	filePath := filepath.Join(cfg.PicDir, filename)
 	c.Header("Cache-Control", "public, max-age=86400")
-	c.File(filePath)
+	c.File(filepath.Join(cfg.PicDir, filename))
 }
 
-// ─────────────────────────────────────────────
-// 辅助函数
-// ─────────────────────────────────────────────
+func (a *App) handleAdminReload(c *gin.Context) {
+	cfg := a.Config()
+	if cfg.AdminToken == "" {
+		c.JSON(http.StatusForbidden, gin.H{"error": "disabled", "message": "admin reload disabled"})
+		return
+	}
+	if c.GetHeader("Authorization") != "Bearer "+cfg.AdminToken {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized", "message": "invalid admin token"})
+		return
+	}
 
-// validateFilename 校验文件路径安全性，防止路径穿越。
-// filename 允许含子目录（如 "cardchess/cardchess.apk"），但必须位于 dir 之内。
+	newCfg, err := a.Reload()
+	if err != nil {
+		a.logger.Error().Err(err).Msg("admin reload failed")
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "reload_failed", "message": err.Error()})
+		return
+	}
+
+	a.logger.Info().
+		Str("event", "admin_reload").
+		Int("apps_count", len(newCfg.Apps)).
+		Msg("config reloaded via api")
+	c.JSON(http.StatusOK, gin.H{"message": "ok", "apps_count": len(newCfg.Apps)})
+}
+
 func validateFilename(filename, dir string) error {
 	if filename == "" {
 		return fmt.Errorf("empty filename")
 	}
-	// 拒绝包含绝对路径标志或 Windows 盘符
 	if filepath.IsAbs(filename) {
 		return fmt.Errorf("absolute path not allowed")
 	}
-	// 先将 dir 转换为绝对路径
 	absDir, err := filepath.Abs(dir)
 	if err != nil {
-		return fmt.Errorf("abs dir: %w", err)
+		return fmt.Errorf("resolve dir: %w", err)
 	}
-	// 将 join 后的路径也转为绝对路径（filepath.Join 会自动处理 .. 等）
 	absTarget, err := filepath.Abs(filepath.Join(absDir, filename))
 	if err != nil {
-		return fmt.Errorf("abs target: %w", err)
+		return fmt.Errorf("resolve target: %w", err)
 	}
-	// 确保目标路径在 dir 之内
-	if !strings.HasPrefix(absTarget, absDir+string(filepath.Separator)) {
+	if absTarget != absDir && !strings.HasPrefix(absTarget, absDir+string(filepath.Separator)) {
 		return fmt.Errorf("path traversal detected")
 	}
 	return nil
 }
 
-// humanSize 人类可读文件大小
 func humanSize(size int64) string {
 	const unit = 1024
 	if size < unit {

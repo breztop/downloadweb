@@ -2,15 +2,19 @@ package main
 
 import (
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
 // SlidingWindowLimiter 滑动窗口限速器（纯内存）
 type SlidingWindowLimiter struct {
-	mu      sync.Mutex
-	windows map[string][]time.Time
-	max     int
-	window  time.Duration
+	mu       sync.Mutex
+	windows  map[string][]time.Time
+	max      int
+	window   time.Duration
+	stopCh   chan struct{}
+	stopOnce sync.Once
+	closed   atomic.Bool
 }
 
 func NewSlidingWindowLimiter(max int, window time.Duration) *SlidingWindowLimiter {
@@ -18,9 +22,17 @@ func NewSlidingWindowLimiter(max int, window time.Duration) *SlidingWindowLimite
 		windows: make(map[string][]time.Time),
 		max:     max,
 		window:  window,
+		stopCh:  make(chan struct{}),
 	}
 	go l.gcLoop()
 	return l
+}
+
+func (l *SlidingWindowLimiter) Close() {
+	l.stopOnce.Do(func() {
+		close(l.stopCh)
+		l.closed.Store(true)
+	})
 }
 
 // Allow 判断 key 是否允许通过，返回 (allowed, remaining, resetAt)
@@ -116,21 +128,28 @@ func (l *SlidingWindowLimiter) Peek(key string) (exceeded bool, remaining int) {
 
 func (l *SlidingWindowLimiter) gcLoop() {
 	ticker := time.NewTicker(10 * time.Minute)
-	for range ticker.C {
-		l.mu.Lock()
-		now := time.Now()
-		for key, times := range l.windows {
-			cutoff := now.Add(-l.window)
-			start := 0
-			for start < len(times) && times[start].Before(cutoff) {
-				start++
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ticker.C:
+			l.mu.Lock()
+			now := time.Now()
+			for key, times := range l.windows {
+				cutoff := now.Add(-l.window)
+				start := 0
+				for start < len(times) && times[start].Before(cutoff) {
+					start++
+				}
+				if start == len(times) {
+					delete(l.windows, key)
+				} else {
+					l.windows[key] = times[start:]
+				}
 			}
-			if start == len(times) {
-				delete(l.windows, key)
-			} else {
-				l.windows[key] = times[start:]
-			}
+			l.mu.Unlock()
+		case <-l.stopCh:
+			return
 		}
-		l.mu.Unlock()
 	}
 }

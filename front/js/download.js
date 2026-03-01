@@ -6,7 +6,7 @@
   'use strict';
 
   // ── 常量 ──────────────────────────────────────
-  const TIMEOUT = 10; // 答题超时秒数（与后端保持一致）
+  const DEFAULT_TIMEOUT = 10;
 
   // 平台展示配置
   const PLAT_META = {
@@ -21,7 +21,8 @@
   let currentFile    = null;   // 当前等待下载的文件名
   let questionToken  = null;
   let timerInterval  = null;
-  let timeLeft       = TIMEOUT;
+  let currentTimeout = DEFAULT_TIMEOUT;
+  let timeLeft       = DEFAULT_TIMEOUT;
   let appData        = null;   // 从 API 加载的应用数据
 
   // ── DOM 引用 ───────────────────────────────────
@@ -249,7 +250,7 @@
     timerBar.style.transition     = 'none';
     timerBar.style.transform      = 'scaleX(1)';
     timerBar.className            = 'modal-timer-bar';
-    countdown.textContent         = TIMEOUT + 's';
+    countdown.textContent         = currentTimeout + 's';
     countdown.className           = 'modal-countdown';
 
     // 重置内容区
@@ -290,6 +291,7 @@
       renderQuestion(q);
       setModalStatus('', '');
       btnSubmit.disabled = false;
+      currentTimeout = Number.isFinite(q.expires_in) && q.expires_in > 0 ? q.expires_in : DEFAULT_TIMEOUT;
       startTimer();
       modalInput.focus();
     } catch (e) {
@@ -339,9 +341,9 @@
 
   // ── 倒计时 ─────────────────────────────────────
   function startTimer() {
-    timeLeft = TIMEOUT;
+    timeLeft = currentTimeout;
     requestAnimationFrame(() => {
-      timerBar.style.transition = `transform ${TIMEOUT}s linear`;
+      timerBar.style.transition = `transform ${currentTimeout}s linear`;
       timerBar.style.transform  = 'scaleX(0)';
     });
 
